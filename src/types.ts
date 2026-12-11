@@ -22,11 +22,14 @@ export type ParsedEvents = {
   events: Event[];
   skipped: number;
 };
+
+export type ParsedSavedEvents = {
+  events: SavedEvent[];
+  skipped: number;
+};
+
+// Pick selects only the properties needed by the rendering layer.
 export type EventPreview = Pick<
   Event,
   "id" | "title" | "start" | "place" | "ticket"
->;
-
-export type EventCategoryCounts = Partial<
-  Record<Event["category"], number>
 >;

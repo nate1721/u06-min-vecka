@@ -1,3 +1,4 @@
+
 import { fetchJson, urlFor } from "./api";
 import { parseList, parseSavedList } from "./parse";
 import { renderList } from "./render";
@@ -12,28 +13,56 @@ const STORAGE_KEY = "min-vecka-events";
 
 function find(selector: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(selector);
-  if (!found) throw new Error(`Hittar inte ${selector} i index.html`);
+
+  if (!found) {
+    throw new Error(`Hittar inte ${selector} i index.html`);
+  }
+
   return found;
 }
 
 function findButton(selector: string): HTMLButtonElement {
   const found = document.querySelector(selector);
+
   if (!(found instanceof HTMLButtonElement)) {
     throw new Error(`${selector} är inte en knapp`);
   }
+
   return found;
 }
 
-// localStorage is external data: parse it through our data boundary.
-function readSavedEvents(): SavedEvent[] {
+type SavedEventsReadResult = {
+  events: SavedEvent[];
+  warning: string | null;
+};
+
+function readSavedEvents(): SavedEventsReadResult {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === null) return [];
+
+    if (stored === null) {
+      return {
+        events: [],
+        warning: null,
+      };
+    }
 
     const data: unknown = JSON.parse(stored);
-    return parseSavedList(data);
+    const parsed = parseSavedList(data);
+
+    return {
+      events: parsed.events,
+      warning:
+        parsed.skipped > 0
+          ? `${parsed.skipped} sparade evenemang kunde inte läsas och hoppades över.`
+          : null,
+    };
   } catch {
-    return [];
+    return {
+      events: [],
+      warning:
+        "Dina sparade evenemang kunde inte läsas. Kontrollera webbläsarens lagrade data.",
+    };
   }
 }
 
@@ -45,58 +74,94 @@ const el = {
   savedList: find("#saved-list"),
 };
 
+const savedEventsResult = readSavedEvents();
+
 const state: {
   events: Event[];
   savedEvents: SavedEvent[];
   skipped: number;
+  savedDataWarning: string | null;
 } = {
   events: [],
-  savedEvents: readSavedEvents(),
+  savedEvents: savedEventsResult.events,
   skipped: 0,
+  savedDataWarning: savedEventsResult.warning,
 };
 
-function saveToStorage(): void {
+function saveToStorage(events: SavedEvent[]): void {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
-      events: state.savedEvents,
+      events,
     }),
   );
 }
 
 function toggleSavedEvent(id: number): void {
-  const alreadySaved = state.savedEvents.some((event) => event.id === id);
+  const alreadySaved = state.savedEvents.some(
+    (event) => event.id === id,
+  );
+
+  let nextSavedEvents: SavedEvent[];
 
   if (alreadySaved) {
-    state.savedEvents = state.savedEvents.filter((event) => event.id !== id);
+    nextSavedEvents = state.savedEvents.filter(
+      (event) => event.id !== id,
+    );
   } else {
     const event = state.events.find((item) => item.id === id);
-    if (!event || event.ticket.kind === "sold-out") return;
-    state.savedEvents = [
+
+    if (!event || event.ticket.kind === "sold-out") {
+      return;
+    }
+
+    nextSavedEvents = [
       ...state.savedEvents,
-      { ...event, savedAt: new Date().toISOString() },
+      {
+        ...event,
+        savedAt: new Date().toISOString(),
+      },
     ];
   }
 
   try {
-    saveToStorage();
+    saveToStorage(nextSavedEvents);
+    state.savedEvents = nextSavedEvents;
+    state.savedDataWarning = null;
     render();
   } catch {
-    el.status.textContent = "Kunde inte spara din vecka i webbläsaren.";
+    el.status.textContent =
+      "Kunde inte spara din vecka i webbläsaren. Dina ändringar sparades inte.";
   }
 }
 
 function render(): void {
-  const savedIds = new Set(state.savedEvents.map((event) => event.id));
+  const savedIds = new Set(
+    state.savedEvents.map((event) => event.id),
+  );
 
-  renderList(el.list, state.events, savedIds, toggleSavedEvent);
-  renderList(el.savedList, state.savedEvents, savedIds, toggleSavedEvent, true);
+  renderList(
+    el.list,
+    state.events,
+    savedIds,
+    toggleSavedEvent,
+  );
+
+  renderList(
+    el.savedList,
+    state.savedEvents,
+    savedIds,
+    toggleSavedEvent,
+    true,
+  );
+
   const schedule = analyseSchedule(state.savedEvents);
-
   const warnings: string[] = [];
 
   for (const [first, second] of schedule.overlaps) {
-    warnings.push(`${first.title} överlappar med ${second.title}.`);
+    warnings.push(
+      `${first.title} överlappar med ${second.title}.`,
+    );
   }
 
   for (const event of schedule.missingEnd) {
@@ -110,12 +175,21 @@ function render(): void {
   if (warningElement) {
     warningElement.textContent = warnings.join(" ");
   }
+
   const skipped =
-    state.skipped > 0 ? ` ${state.skipped} gick inte att använda.` : "";
+    state.skipped > 0
+      ? ` ${state.skipped} evenemang gick inte att använda.`
+      : "";
+
+  const savedWarning = state.savedDataWarning
+    ? ` ${state.savedDataWarning}`
+    : "";
 
   el.status.textContent =
     `Visar ${state.events.length} evenemang. ` +
-    `${state.savedEvents.length} sparade i din vecka.${skipped}`;
+    `${state.savedEvents.length} sparade i din vecka.` +
+    skipped +
+    savedWarning;
 }
 
 type ButtonState = "idle" | "loading" | "success" | "error";
@@ -135,8 +209,12 @@ function setButtonState(buttonState: ButtonState): void {
   el.loadButton.disabled = buttonState === "loading";
 
   window.clearTimeout(resetTimer);
+
   if (buttonState === "success") {
-    resetTimer = window.setTimeout(() => setButtonState("idle"), 1500);
+    resetTimer = window.setTimeout(
+      () => setButtonState("idle"),
+      1500,
+    );
   }
 }
 
@@ -153,13 +231,16 @@ async function load(): Promise<void> {
     render();
     setButtonState("success");
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message =
+      error instanceof Error ? error.message : String(error);
+
     setButtonState("error");
-    el.status.textContent = `Kunde inte ladda data (${message}).`;
+    el.status.textContent =
+      `Kunde inte ladda data (${message}).`;
   }
 }
 
 el.loadButton.addEventListener("click", () => void load());
 
-// Display previously saved events immediately, before loading the catalogue.
+// Display saved events immediately, before loading the catalogue.
 render();

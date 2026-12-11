@@ -1,4 +1,5 @@
-import type { Event } from "./types";
+
+import type { EventPreview } from "./types";
 
 function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -8,7 +9,7 @@ function formatDateTime(value: string): string {
 }
 
 function eventToElement(
-  event: Event,
+  event: EventPreview,
   index: number,
   saved: boolean,
   onToggle: (id: number) => void,
@@ -36,9 +37,11 @@ function eventToElement(
     case "free":
       ticket.textContent = "Gratis";
       break;
+
     case "paid":
       ticket.textContent = `${event.ticket.price} kr`;
       break;
+
     case "sold-out":
       ticket.textContent = "Utsålt";
       break;
@@ -46,12 +49,16 @@ function eventToElement(
 
   const availability = document.createElement("p");
   availability.textContent =
-    event.ticket.kind === "sold-out" ? "Utsålt" : "Platser tillgängliga";
-  availability.textContent =
-    event.ticket.kind === "sold-out" ? "Utsålt" : "Platser tillgängliga";
+    event.ticket.kind === "sold-out"
+      ? "Utsålt"
+      : "Platser tillgängliga";
+
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = saved ? "Ta bort från min vecka" : "Spara i min vecka";
+  button.textContent = saved
+    ? "Ta bort från min vecka"
+    : "Spara i min vecka";
+
   button.disabled = !saved && event.ticket.kind === "sold-out";
   button.addEventListener("click", () => onToggle(event.id));
 
@@ -63,7 +70,7 @@ function eventToElement(
 
 export function renderList(
   listEl: HTMLElement,
-  events: Event[],
+  events: EventPreview[],
   savedIds: Set<number>,
   onToggle: (id: number) => void,
   savedOnly = false,
@@ -74,6 +81,7 @@ export function renderList(
     empty.textContent = savedOnly
       ? "Du har inte sparat några evenemang ännu."
       : "Inget att visa.";
+
     listEl.replaceChildren(empty);
     return;
   }

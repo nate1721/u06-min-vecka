@@ -1,4 +1,11 @@
-import type { Event, ParsedEvents, SavedEvent, Ticket } from "./types";
+
+import type {
+  Event,
+  ParsedEvents,
+  ParsedSavedEvents,
+  SavedEvent,
+  Ticket,
+} from "./types";
 
 function isCategory(value: unknown): value is Event["category"] {
   return (
@@ -9,8 +16,16 @@ function isCategory(value: unknown): value is Event["category"] {
   );
 }
 
+function isValidDateString(value: string): boolean {
+  return Number.isFinite(Date.parse(value));
+}
+
 function isTicket(value: unknown): value is Ticket {
-  if (typeof value !== "object" || value === null || !("kind" in value)) {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value)
+  ) {
     return false;
   }
 
@@ -18,6 +33,7 @@ function isTicket(value: unknown): value is Ticket {
     case "free":
     case "sold-out":
       return true;
+
     case "paid":
       return (
         "price" in value &&
@@ -25,6 +41,7 @@ function isTicket(value: unknown): value is Ticket {
         Number.isFinite(value.price) &&
         value.price > 0
       );
+
     default:
       return false;
   }
@@ -35,15 +52,22 @@ function assertNever(value: never): never {
 }
 
 function parseTicket(price: number, soldOut: boolean): Ticket {
-  const kind = soldOut ? "sold-out" : price === 0 ? "free" : "paid";
+  const kind = soldOut
+    ? "sold-out"
+    : price === 0
+      ? "free"
+      : "paid";
 
   switch (kind) {
     case "free":
       return { kind: "free" };
+
     case "paid":
       return { kind: "paid", price };
+
     case "sold-out":
       return { kind: "sold-out" };
+
     default:
       return assertNever(kind);
   }
@@ -52,21 +76,50 @@ function parseTicket(price: number, soldOut: boolean): Ticket {
 function parseEvent(raw: unknown): Event | null {
   if (typeof raw !== "object" || raw === null) return null;
 
-  if (!("id" in raw) || typeof raw.id !== "number") return null;
-  if (!("title" in raw) || typeof raw.title !== "string") return null;
-  if (!("category" in raw) || !isCategory(raw.category)) return null;
-  if (!("start" in raw) || typeof raw.start !== "string") return null;
-  if (!("end" in raw) || (typeof raw.end !== "string" && raw.end !== null))
+  if (!("id" in raw) || typeof raw.id !== "number" || !Number.isFinite(raw.id)) {
     return null;
-  if (!("place" in raw) || typeof raw.place !== "string") return null;
+  }
+
+  if (!("title" in raw) || typeof raw.title !== "string") {
+    return null;
+  }
+
+  if (!("category" in raw) || !isCategory(raw.category)) {
+    return null;
+  }
+
+  if (
+    !("start" in raw) ||
+    typeof raw.start !== "string" ||
+    !isValidDateString(raw.start)
+  ) {
+    return null;
+  }
+
+  if (
+    !("end" in raw) ||
+    (typeof raw.end !== "string" && raw.end !== null) ||
+    (typeof raw.end === "string" && !isValidDateString(raw.end))
+  ) {
+    return null;
+  }
+
+  if (!("place" in raw) || typeof raw.place !== "string") {
+    return null;
+  }
+
   if (
     !("price" in raw) ||
     typeof raw.price !== "number" ||
     !Number.isFinite(raw.price) ||
     raw.price < 0
-  )
+  ) {
     return null;
-  if (!("soldOut" in raw) || typeof raw.soldOut !== "boolean") return null;
+  }
+
+  if (!("soldOut" in raw) || typeof raw.soldOut !== "boolean") {
+    return null;
+  }
 
   return {
     id: raw.id,
@@ -82,15 +135,49 @@ function parseEvent(raw: unknown): Event | null {
 function parseSavedEvent(raw: unknown): SavedEvent | null {
   if (typeof raw !== "object" || raw === null) return null;
 
-  if (!("id" in raw) || typeof raw.id !== "number") return null;
-  if (!("title" in raw) || typeof raw.title !== "string") return null;
-  if (!("category" in raw) || !isCategory(raw.category)) return null;
-  if (!("start" in raw) || typeof raw.start !== "string") return null;
-  if (!("end" in raw) || (typeof raw.end !== "string" && raw.end !== null))
+  if (!("id" in raw) || typeof raw.id !== "number" || !Number.isFinite(raw.id)) {
     return null;
-  if (!("place" in raw) || typeof raw.place !== "string") return null;
-  if (!("ticket" in raw) || !isTicket(raw.ticket)) return null;
-  if (!("savedAt" in raw) || typeof raw.savedAt !== "string") return null;
+  }
+
+  if (!("title" in raw) || typeof raw.title !== "string") {
+    return null;
+  }
+
+  if (!("category" in raw) || !isCategory(raw.category)) {
+    return null;
+  }
+
+  if (
+    !("start" in raw) ||
+    typeof raw.start !== "string" ||
+    !isValidDateString(raw.start)
+  ) {
+    return null;
+  }
+
+  if (
+    !("end" in raw) ||
+    (typeof raw.end !== "string" && raw.end !== null) ||
+    (typeof raw.end === "string" && !isValidDateString(raw.end))
+  ) {
+    return null;
+  }
+
+  if (!("place" in raw) || typeof raw.place !== "string") {
+    return null;
+  }
+
+  if (!("ticket" in raw) || !isTicket(raw.ticket)) {
+    return null;
+  }
+
+  if (
+    !("savedAt" in raw) ||
+    typeof raw.savedAt !== "string" ||
+    !isValidDateString(raw.savedAt)
+  ) {
+    return null;
+  }
 
   return {
     id: raw.id,
@@ -104,7 +191,7 @@ function parseSavedEvent(raw: unknown): SavedEvent | null {
   };
 }
 
-// Generic function: validates arrays using whichever item guard is supplied.
+// One generic function validates arrays of different item types.
 function parseArray<T>(
   value: unknown,
   parser: (item: unknown) => T | null,
@@ -130,7 +217,11 @@ function parseArray<T>(
 }
 
 export function parseList(data: unknown): ParsedEvents {
-  if (typeof data !== "object" || data === null || !("events" in data)) {
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !("events" in data)
+  ) {
     throw new Error("Datan innehåller ingen lista med evenemang.");
   }
 
@@ -142,10 +233,19 @@ export function parseList(data: unknown): ParsedEvents {
   };
 }
 
-export function parseSavedList(data: unknown): SavedEvent[] {
-  if (typeof data !== "object" || data === null || !("events" in data)) {
-    throw new Error("Sparade data saknas.");
+export function parseSavedList(data: unknown): ParsedSavedEvents {
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !("events" in data)
+  ) {
+    throw new Error("Sparade data saknas eller har fel format.");
   }
 
-  return parseArray(data.events, parseSavedEvent).items;
+  const result = parseArray(data.events, parseSavedEvent);
+
+  return {
+    events: result.items,
+    skipped: result.skipped,
+  };
 }
