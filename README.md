@@ -9,7 +9,7 @@ Appen visar titel, kategori, datum, plats och biljettstatus. Det går att spara 
 
 Den sparade veckan sorteras kronologiskt. Appen varnar om två evenemang överlappar i tid. Om ett evenemang saknar sluttid visas också en varning eftersom en eventuell tidskrock inte kan kontrolleras.
 
-**Publicerad version:** Inte publicerad ännu. GitHub Pages behöver konfigureras innan det finns en fungerande publik URL.
+**Publicerad version:** https://nate1721.github.io/u06-min-vecka/
 
 ### Köra projektet lokalt
 
