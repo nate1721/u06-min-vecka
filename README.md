@@ -1,156 +1,95 @@
-# U06 – startrepo
 
-Startpunkten för den individuella uppgiften u06: en egen app i TypeScript utan ramverk.
+# Min vecka
 
-**Uppgiften står i [docs/uppgift.md](docs/uppgift.md). Läs den först.**
+## Om appen
 
-> Den här README:n beskriver startrepot. När du har kommit igång skriver du om den till din egen. Uppgiften säger vad den ska innehålla.
+Min vecka är en TypeScript-applikation där användaren kan se evenemang och spara dem till en personlig veckoplanering.
 
-## Kom igång
+Appen visar titel, kategori, datum, plats och biljettstatus. Det går att spara och ta bort evenemang, och valen finns kvar efter omladdning eftersom de sparas i webbläsarens `localStorage`.
 
-1. Tryck på **Use this template** här på GitHub och skapa ett eget repo. Du får en kopia med en egen och tom historik.
-2. Klona ditt repo och kör:
+Den sparade veckan sorteras kronologiskt. Appen varnar om två evenemang överlappar i tid. Om ett evenemang saknar sluttid visas också en varning eftersom en eventuell tidskrock inte kan kontrolleras.
 
-   ```bash
-   npm install
-   npm run dev
-   ```
+**Publicerad version:** Inte publicerad ännu. GitHub Pages behöver konfigureras innan det finns en fungerande publik URL.
 
-3. Öppna adressen som skrivs ut och tryck på knappen. Du ser en lista med titlar.
+### Köra projektet lokalt
 
-| Kommando | Vad det gör |
-|---|---|
-| `npm run dev` | Startar appen med Vite. |
-| `npm run check` | Kör typkontrollen (`tsc`) och ESLint. Ska gå igenom utan fel när du lämnar in. |
-| `npm run build` | Bygger appen till `dist/`. Det är den mappen du publicerar. |
+1. Klona repot.
+2. Installera beroenden med `npm install`.
+3. Starta utvecklingsservern med `npm run dev`.
+4. Kontrollera TypeScript och ESLint med `npm run check`.
+5. Bygg projektet med `npm run build`.
 
-## Vad du har fått
+## Plan
 
-Det här är Händer i veckan från workshopen i vecka 44, flyttad till Vite och TypeScript. Ordningen i `main.ts` är densamma: `el`, `state`, actions och wiring. Knappen har sina lägen och datan hämtas.
+Min plan var att först förstå datans struktur och skapa egna TypeScript-typer. Därefter arbetade jag med att:
 
-Resten är borttaget, för det är din uppgift. Kvar finns ett enda litet exempel som går hela vägen från datan till sidan: appen hämtar evenemangen, tar med id och titel, och ritar titlarna som en lista.
+1. Hämta och validera evenemangsdata från JSON-filen.
+2. Visa evenemangen i gränssnittet.
+3. Låta användaren spara och ta bort evenemang.
+4. Spara användarens val i `localStorage`.
+5. Visa den sparade veckan i tidsordning och kontrollera överlappningar.
+6. Hantera felaktig data, laddningslägen och tomma listor.
 
-Exemplet är smalt med flit. Det visar vägen, och du bygger resten.
+Under utvecklingen behövde jag anpassa typer och importer när projektets struktur förändrades. Jag förbättrade också valideringen så att felaktig data från både JSON-filen och `localStorage` kan hanteras utan att användas som om den vore giltig.
 
-## Så hänger det ihop
+## Typerna i min app
 
-Typerna håller ihop appen. Datan går en väg, och den passerar gränsen en gång:
+Jag använder egna typer för att beskriva evenemang och den data som appen arbetar med. Det gör det tydligare vilka värden som är tillåtna och hjälper TypeScript att upptäcka fel under utvecklingen.
 
-```
-utifrån                    gränsen                    appen
-fetch, localStorage   →    parse.ts              →    main.ts och dina egna moduler
-unknown                    kontrollerar               litar på typerna i types.ts
-                           och översätter
-```
+### Datans väg
 
-**Utifrån** vet ingen vad datan innehåller. Typen är `unknown`.
+Evenemangsdata hämtas från JSON-filen med `fetch`. Eftersom data från en extern källa inte automatiskt är säker behandlas den som `unknown` innan den valideras.
 
-**Gränsen** kontrollerar datan och bygger om den till appens egna typer.
+Funktionen `parseList` kontrollerar att svaret innehåller en evenemangslista och skickar varje objekt vidare till `parseEvent`. Där kontrolleras egenskaperna och biljettinformationen omvandlas till den diskriminerade unionen `Ticket`: `free`, `paid` eller `sold-out`.
 
-**Appen** innanför gränsen använder bara typerna i `types.ts`. Den kontrollerar ingenting en gång till.
+När datan har godkänts får den typen `Event` och används i appens state och rendering.
 
-### Följ exemplet
+Sparade evenemang hämtas från `localStorage`. Även den datan behandlas som `unknown` och kontrolleras med `parseSavedList` innan den används. Ett sparat evenemang har typen `SavedEvent`, som bygger vidare på `Event` och lägger till egenskapen `savedAt`.
 
-Exemplet går genom fem filer. Läs dem i den här ordningen, och följ typen `ListItem` hela vägen:
+### De sju delarna
 
-| Steg | Fil | Vad som händer |
-|---|---|---|
-| 1 | `src/api.ts` | Hämtar datan och lämnar tillbaka `unknown`. |
-| 2 | `src/parse.ts` | Gränsen. Kontrollerar datan och bygger en `ListItem` av varje rad som går att använda. |
-| 3 | `src/types.ts` | Här står `ListItem`: ett id och en titel. Här står också frågor att börja med. |
-| 4 | `src/main.ts` | `load()` gör hela vägen på tre rader och sparar resultatet i `state`. |
-| 5 | `src/render.ts` | Ritar listan av `ListItem`. Den kontrollerar ingenting, för gränsen har redan gjort det. |
+**1. Egna typer**
 
-Prova sedan att lägga till ett fält i `ListItem`, till exempel `place`, och kör `npm run check`. Kompilatorn pekar på gränsen, för där byggs raden. Rätta felet, och rita fältet i `render.ts`. Så arbetar du genom hela uppgiften.
+Jag använder egna typer för bland annat `Event`, `SavedEvent` och `Ticket`. Jag använder `type` eftersom jag behöver union types och vill kunna kombinera typer.
 
-### Övriga filer
+**2. Diskriminerad union**
 
-| Fil | Vad den är till för |
-|---|---|
-| `src/style.css` | Layout och färger från workshopen. |
-| `index.html` | Sidan. |
-| `public/data/` | Datan som följer med: evenemang och SL:s hållplatser. |
-| `tsconfig.json` | Inställningarna för TypeScript. `strict` är påslaget. |
-| `eslint.config.js` | ESLint för TypeScript. |
-| `docs/uppgift.md` | Uppgiften. |
+`Ticket` är en diskriminerad union med varianterna `free`, `paid` och `sold-out`. Jag använder `switch` för att hantera varianterna. Funktionen `assertNever` används för att kontrollera att alla möjliga varianter hanteras.
 
-Du får ändra, flytta och ta bort allt, även exemplet. Det som redan står i startrepot räknas inte när uppgiften bedöms, så typerna, kontrollerna och det generiska ska vara dina egna.
+**3. Type guards**
 
-## Datan
+Jag använder egna type guards, exempelvis `isCategory` och `isTicket`, för att kontrollera data som kommer in som `unknown`. Efter kontrollen kan TypeScript förstå vilken typ datan har.
 
-### Min vecka: evenemang
+**4. Import type**
 
-`/data/events.json` innehåller `{ "events": [...] }`. Ett evenemang ser ut så här:
+Jag använder `import type` när jag importerar typer från andra filer. Det visar att importen bara används för typkontroll och inte som vanlig JavaScript-kod.
 
-```json
-{
-  "id": 3,
-  "title": "Jazzkväll med husbandet",
-  "category": "Musik",
-  "start": "2027-01-11T20:00",
-  "end": "2027-01-11T22:30",
-  "place": "Fasching",
-  "price": 180,
-  "soldOut": false
-}
-```
+**5. Intersection type**
 
-| Fält | Bra att veta |
-|---|---|
-| `category` | En av `Musik`, `Mat`, `Sport` eller `Kultur`. |
-| `price` | Pris i kronor. `0` betyder gratis. |
-| `end` | `null` för evenemang utan sluttid. |
+`SavedEvent` använder intersection type (`&`) för att kombinera `Event` med egenskapen `savedAt`. På så sätt kan ett sparat evenemang återanvända den vanliga evenemangstypen och samtidigt innehålla extra information.
 
-### Hinner jag?: avgångar från SL
+**6. Generics**
 
-SL svarar utan nyckel på den här adressen:
+Jag har skapat den generiska funktionen `parseArray<T>`. Den används både för att validera vanliga evenemang och sparade evenemang. Samma funktion kan därför återanvändas med olika typer utan att typinformationen försvinner.
 
-```
-https://transport.integration.sl.se/v1/sites/{id}/departures
-```
+**7. Utility types**
 
-Svaret innehåller `departures` och `stop_deviations`. En avgång har bland annat `destination`, `scheduled`, `expected`, `state`, `display` och `line`, som i sin tur har `designation` och `transport_mode`.
+Jag använder `Pick` för att skapa `EventPreview`, som bara innehåller de egenskaper som behövs vid rendering. Jag använder också `Record` för att koppla varje `ButtonState` till en knapptext.
 
-Titta på svaret i Network-fliken i DevTools innan du skriver dina typer, och läs om [SL Transport hos Trafiklab](https://www.trafiklab.se/api/our-apis/sl/transport/). Ta bara med de fält du använder.
+### tsconfig.json
 
-`/data/sites.json` är en lista med alla hållplatser, så att användaren kan söka på namn:
+Jag använder flera inställningar för att göra TypeScript-koden striktare:
 
-```json
-{ "id": 1002, "name": "Centralen" }
-```
+- `strict`: aktiverar strikt typkontroll och hjälper till att upptäcka potentiella fel.
+- `noEmit`: gör att TypeScript kontrollerar koden utan att skapa JavaScript-filer.
+- `noUnusedLocals`: upptäcker deklarerade variabler och importer som inte används.
+- `noUnusedParameters`: upptäcker parametrar som inte används.
+- `verbatimModuleSyntax`: gör skillnaden mellan vanliga importer och `import type` tydligare.
 
-## Testa olika lägen
+## Reflektion
 
-Lägg till i adressfältet. Lägena kan kombineras, till exempel `?source=sl&latency=0`.
+Under utvecklingen fick jag flera TypeScript-fel när jag ändrade från startprojektets gamla typer till egna typer för evenemang. Bland annat fick jag TS2305 eftersom vissa filer fortfarande importerade gamla typer, och TS2339 eftersom jag försökte använda egenskaper som inte fanns i de nya typerna. Jag löste problemen genom att uppdatera importer, anpassa datatyperna och kontrollera att jag validerade data innan jag använde den.
 
-| Adress | Vad händer |
-|---|---|
-| `/` | Laddar `events.json`, med 800 ms låtsad väntan. |
-| `?source=trasig` | Laddar evenemang där flera är trasiga. Exemplet hoppar över tre av nio och säger det. Vad gör din kontroll? |
-| `?source=sl` | Hämtar riktiga avgångar från SL, för hållplats 1002. Exemplets gräns säger nej, för den känner bara igen evenemang. Väljer du Hinner jag? är det ditt första steg. |
-| `?source=sl&site=9192` | Samma, men för en annan hållplats. Id:n finns i `sites.json`. |
-| `?source=broken` | Hämtar en fil som inte finns, så att du kan testa felläget. |
-| `?latency=3000` | Väntar 3 sekunder, så att du hinner se laddningsläget. |
+Jag upptäckte också ett problem med hjälp av webbläsarens DevTools. Varningsmeddelandet om tidsöverlappningar försvann när listan med sparade evenemang renderades om. Orsaken var att `replaceChildren` ersatte innehållet i listan. Jag löste det genom att flytta varningsmeddelandet utanför listan.
 
-## Färdig CSS
-
-`style.css` har redan utseendet för listan. Kortet passar lika bra för en avgång som för ett evenemang:
-
-```html
-<li class="event" data-category="Musik" data-sold-out="false" style="--i: 0">
-  <div class="event__date">
-    <span class="event__day">Mån 11 jan</span>
-    <span class="event__time">20:00</span>
-  </div>
-  <div class="event__body">
-    <h2 class="event__title">Jazzkväll med husbandet</h2>
-    <p class="event__place">Fasching</p>
-  </div>
-  <div class="event__meta">
-    <span class="event__category">Musik</span>
-    <span class="event__price">180 kr</span>
-  </div>
-</li>
-```
-
-Det finns också `.filters` för ett filterformulär och `.events__empty` för en tom lista.
+Nästa gång skulle jag lägga mer tid på att planera datatyperna och strukturen innan jag börjar programmera. Jag märkte att ändringar i en typ kunde påverka flera filer. En tydligare plan från början hade gjort utvecklingen mer effektiv.
