@@ -1,62 +1,151 @@
-// Gränsen. Här går datan utifrån över till appens egna typer.
-//
-// In kommer unknown: svaret från fetch, och det som låg i localStorage.
-// Ut kommer typerna från types.ts, eller ett besked om att datan inte gick att använda.
-//
-// Gränsen gör två saker:
-//
-//   1. Kontrollerar. Är det ett objekt? Finns fälten? Har de rätt typ?
-//      Det är här dina type guards bor.
-//
-//   2. Översätter. Datan utifrån byggs om till appens språk.
-//      Ta bara med det appen använder, och ge det appens egna namn.
-//
-// Ingen annan fil läser rådata. Allt innanför gränsen litar på typerna,
-// och behöver därför inte kontrollera något en gång till.
+import type { Event, ParsedEvents, SavedEvent, Ticket } from "./types";
 
-import type { ListItem, ParsedList } from "./types";
+function isCategory(value: unknown): value is Event["category"] {
+  return (
+    value === "Musik" ||
+    value === "Mat" ||
+    value === "Sport" ||
+    value === "Kultur"
+  );
+}
 
-// ---------- Exemplet ----------
-//
-// Exemplet känner bara igen evenemang, och tar bara med id och titel.
-// Prova ?source=trasig och ?source=sl och se vad gränsen säger.
-//
-// Två beslut är redan tagna här. Är de rätt för din app?
-//   - Saknas hela listan kastas ett fel, och appen visar felläget.
-//   - Är en enda rad trasig hoppas den över, och resten visas.
-
-export function parseList(data: unknown): ParsedList {
-  if (typeof data !== "object" || data === null) {
-    throw new Error("datan är inte ett objekt");
-  }
-  if (!("events" in data) || !Array.isArray(data.events)) {
-    throw new Error("datan innehåller ingen lista med evenemang");
+function isTicket(value: unknown): value is Ticket {
+  if (typeof value !== "object" || value === null || !("kind" in value)) {
+    return false;
   }
 
-  // Array.isArray säger bara att det är en lista, inte vad som ligger i den.
-  const rawItems: unknown[] = data.events;
+  switch (value.kind) {
+    case "free":
+    case "sold-out":
+      return true;
+    case "paid":
+      return (
+        "price" in value &&
+        typeof value.price === "number" &&
+        Number.isFinite(value.price) &&
+        value.price > 0
+      );
+    default:
+      return false;
+  }
+}
 
-  const items: ListItem[] = [];
+function assertNever(value: never): never {
+  throw new Error(`Oväntat värde: ${String(value)}`);
+}
+
+function parseTicket(price: number, soldOut: boolean): Ticket {
+  const kind = soldOut ? "sold-out" : price === 0 ? "free" : "paid";
+
+  switch (kind) {
+    case "free":
+      return { kind: "free" };
+    case "paid":
+      return { kind: "paid", price };
+    case "sold-out":
+      return { kind: "sold-out" };
+    default:
+      return assertNever(kind);
+  }
+}
+
+function parseEvent(raw: unknown): Event | null {
+  if (typeof raw !== "object" || raw === null) return null;
+
+  if (!("id" in raw) || typeof raw.id !== "number") return null;
+  if (!("title" in raw) || typeof raw.title !== "string") return null;
+  if (!("category" in raw) || !isCategory(raw.category)) return null;
+  if (!("start" in raw) || typeof raw.start !== "string") return null;
+  if (!("end" in raw) || (typeof raw.end !== "string" && raw.end !== null))
+    return null;
+  if (!("place" in raw) || typeof raw.place !== "string") return null;
+  if (
+    !("price" in raw) ||
+    typeof raw.price !== "number" ||
+    !Number.isFinite(raw.price) ||
+    raw.price < 0
+  )
+    return null;
+  if (!("soldOut" in raw) || typeof raw.soldOut !== "boolean") return null;
+
+  return {
+    id: raw.id,
+    title: raw.title,
+    category: raw.category,
+    start: raw.start,
+    end: raw.end,
+    place: raw.place,
+    ticket: parseTicket(raw.price, raw.soldOut),
+  };
+}
+
+function parseSavedEvent(raw: unknown): SavedEvent | null {
+  if (typeof raw !== "object" || raw === null) return null;
+
+  if (!("id" in raw) || typeof raw.id !== "number") return null;
+  if (!("title" in raw) || typeof raw.title !== "string") return null;
+  if (!("category" in raw) || !isCategory(raw.category)) return null;
+  if (!("start" in raw) || typeof raw.start !== "string") return null;
+  if (!("end" in raw) || (typeof raw.end !== "string" && raw.end !== null))
+    return null;
+  if (!("place" in raw) || typeof raw.place !== "string") return null;
+  if (!("ticket" in raw) || !isTicket(raw.ticket)) return null;
+  if (!("savedAt" in raw) || typeof raw.savedAt !== "string") return null;
+
+  return {
+    id: raw.id,
+    title: raw.title,
+    category: raw.category,
+    start: raw.start,
+    end: raw.end,
+    place: raw.place,
+    ticket: raw.ticket,
+    savedAt: raw.savedAt,
+  };
+}
+
+// Generic function: validates arrays using whichever item guard is supplied.
+function parseArray<T>(
+  value: unknown,
+  parser: (item: unknown) => T | null,
+): { items: T[]; skipped: number } {
+  if (!Array.isArray(value)) {
+    throw new Error("Datan är inte en lista.");
+  }
+
+  const items: T[] = [];
   let skipped = 0;
 
-  for (const raw of rawItems) {
-    const item = parseItem(raw);
-    if (item === null) {
-      skipped += 1;
+  for (const item of value) {
+    const parsed = parser(item);
+
+    if (parsed === null) {
+      skipped++;
     } else {
-      items.push(item);
+      items.push(parsed);
     }
   }
 
   return { items, skipped };
 }
 
-// Kontrollerar en rad och översätter den. Lämnar tillbaka null om raden inte går att använda.
-function parseItem(raw: unknown): ListItem | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  if (!("id" in raw) || typeof raw.id !== "number") return null;
-  if (!("title" in raw) || typeof raw.title !== "string") return null;
+export function parseList(data: unknown): ParsedEvents {
+  if (typeof data !== "object" || data === null || !("events" in data)) {
+    throw new Error("Datan innehåller ingen lista med evenemang.");
+  }
 
-  // Bara det appen använder följer med in. Resten av datan stannar utanför.
-  return { id: raw.id, title: raw.title };
+  const result = parseArray(data.events, parseEvent);
+
+  return {
+    events: result.items,
+    skipped: result.skipped,
+  };
+}
+
+export function parseSavedList(data: unknown): SavedEvent[] {
+  if (typeof data !== "object" || data === null || !("events" in data)) {
+    throw new Error("Sparade data saknas.");
+  }
+
+  return parseArray(data.events, parseSavedEvent).items;
 }

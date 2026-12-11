@@ -1,39 +1,91 @@
-// Gör om appens typer till element på sidan. Inget här hämtar, kontrollerar eller bestämmer. Det ritar bara.
-//
-// Filen tar emot ListItem, inte unknown. Den behöver inte fråga om titeln finns,
-// för gränsen har redan lovat det.
+import type { Event } from "./types";
 
-import type { ListItem } from "./types";
+function formatDateTime(value: string): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
 
-// ---------- Exemplet ----------
-
-function itemToElement(item: ListItem, index: number): HTMLLIElement {
+function eventToElement(
+  event: Event,
+  index: number,
+  saved: boolean,
+  onToggle: (id: number) => void,
+): HTMLLIElement {
   const li = document.createElement("li");
   li.className = "event";
-  // --i är radens plats i listan. style.css använder den för att låta raderna glida in en i taget.
   li.style.setProperty("--i", String(index));
 
   const body = document.createElement("div");
   body.className = "event__body";
 
-  const title = document.createElement("h2");
+  const title = document.createElement("h3");
   title.className = "event__title";
-  // textContent, inte innerHTML: texten kommer utifrån och ska aldrig tolkas som HTML.
-  title.textContent = item.title;
+  title.textContent = event.title;
 
-  body.append(title);
+  const date = document.createElement("p");
+  date.textContent = formatDateTime(event.start);
+
+  const place = document.createElement("p");
+  place.textContent = event.place;
+
+  const ticket = document.createElement("p");
+
+  switch (event.ticket.kind) {
+    case "free":
+      ticket.textContent = "Gratis";
+      break;
+    case "paid":
+      ticket.textContent = `${event.ticket.price} kr`;
+      break;
+    case "sold-out":
+      ticket.textContent = "Utsålt";
+      break;
+  }
+
+  const availability = document.createElement("p");
+  availability.textContent =
+    event.ticket.kind === "sold-out" ? "Utsålt" : "Platser tillgängliga";
+  availability.textContent =
+    event.ticket.kind === "sold-out" ? "Utsålt" : "Platser tillgängliga";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = saved ? "Ta bort från min vecka" : "Spara i min vecka";
+  button.disabled = !saved && event.ticket.kind === "sold-out";
+  button.addEventListener("click", () => onToggle(event.id));
+
+  body.append(title, date, place, ticket, availability, button);
   li.append(body);
+
   return li;
 }
 
-export function renderList(listEl: HTMLElement, items: ListItem[]): void {
-  if (items.length === 0) {
+export function renderList(
+  listEl: HTMLElement,
+  events: Event[],
+  savedIds: Set<number>,
+  onToggle: (id: number) => void,
+  savedOnly = false,
+): void {
+  if (events.length === 0) {
     const empty = document.createElement("li");
     empty.className = "events__empty";
-    empty.textContent = "Inget att visa.";
+    empty.textContent = savedOnly
+      ? "Du har inte sparat några evenemang ännu."
+      : "Inget att visa.";
     listEl.replaceChildren(empty);
     return;
   }
 
-  listEl.replaceChildren(...items.map(itemToElement));
+  listEl.replaceChildren(
+    ...events.map((event, index) =>
+      eventToElement(
+        event,
+        index,
+        savedOnly || savedIds.has(event.id),
+        onToggle,
+      ),
+    ),
+  );
 }
