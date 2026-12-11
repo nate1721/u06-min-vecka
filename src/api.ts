@@ -8,12 +8,12 @@ export function urlFor(source: string | null, site: string): string {
       return `https://transport.integration.sl.se/v1/sites/${encodeURIComponent(site)}/departures`;
     case "trasig":
       // Samma evenemang, men några av dem är trasiga. Bra för att testa din kontroll.
-      return "/data/events-trasig.json";
+      return `${import.meta.env.BASE_URL}data/events-trasig.json`;
     case "broken":
       // En fil som inte finns. Bra för att testa felläget.
-      return "/data/finns-inte.json";
+      return `${import.meta.env.BASE_URL}data/finns-inte.json`;
     default:
-      return "/data/events.json";
+      return `${import.meta.env.BASE_URL}data/events.json`;
   }
 }
 
@@ -24,7 +24,10 @@ function wait(ms: number): Promise<void> {
 
 // Svaret är unknown. TypeScript kan inte veta vad som kommer över nätet.
 // Det är din kod som ska kontrollera svaret innan resten av appen använder det.
-export async function fetchJson(url: string, latency: number): Promise<unknown> {
+export async function fetchJson(
+  url: string,
+  latency: number,
+): Promise<unknown> {
   await wait(latency);
 
   const response = await fetch(url);
